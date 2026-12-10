@@ -1,8 +1,8 @@
 """Read Claude CLI's on-disk session transcripts.
 
 The Claude CLI stores every conversation as a JSONL file under
-``~/.claude/projects/<encoded-cwd>/<session-uuid>.jsonl``, where the
-encoding is just ``cwd.replace('/', '-')``. Each line is a JSON object
+``<config-dir>/projects/<encoded-cwd>/<session-uuid>.jsonl``, where the
+encoding replaces every non-alphanumeric character with ``-``. Each line is a JSON object
 describing one event in the conversation (user message, tool call,
 permission update, ...).
 
@@ -24,13 +24,18 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from dataclasses import dataclass
 from typing import Optional
 
 
 log = logging.getLogger("bridge.claude_sessions")
 
-PROJECTS_DIR = os.path.expanduser("~/.claude/projects")
+# Claude backend name -> config dir. Each dir is a separate account login.
+CONFIG_DIRS = {
+    "claude": os.path.expanduser("~/.claude"),
+    "claude-work": os.path.expanduser("~/.claude-work"),
+}
 
 # How many lines into a transcript we'll scan before giving up looking
 # for the first user prompt. Most sessions surface it within the first
@@ -51,18 +56,20 @@ def encode_cwd(cwd: str) -> str:
     """Mirror Claude CLI's path-to-directory encoding. We canonicalize
     the path first (``realpath``) so symlinks and trailing slashes
     don't make us miss a directory the CLI actually wrote to."""
-    return os.path.realpath(cwd).replace("/", "-")
+    return re.sub(r"[^a-zA-Z0-9]", "-", os.path.realpath(cwd))
 
 
-def project_dir(cwd: str) -> str:
-    return os.path.join(PROJECTS_DIR, encode_cwd(cwd))
+def project_dir(cwd: str, backend_name: str = "claude") -> str:
+    return os.path.join(CONFIG_DIRS[backend_name], "projects", encode_cwd(cwd))
 
 
-def list_sessions(cwd: str, limit: int = 10) -> list[CliSessionInfo]:
+def list_sessions(
+    cwd: str, limit: int = 10, backend_name: str = "claude",
+) -> list[CliSessionInfo]:
     """Return the ``limit`` most-recently-modified CLI sessions for
     ``cwd``, newest first. Empty list if the project directory doesn't
     exist or contains no transcripts. Never raises."""
-    pdir = project_dir(cwd)
+    pdir = project_dir(cwd, backend_name)
     try:
         names = os.listdir(pdir)
     except (FileNotFoundError, NotADirectoryError):
@@ -95,7 +102,9 @@ def list_sessions(cwd: str, limit: int = 10) -> list[CliSessionInfo]:
     return out
 
 
-def find_by_prefix(cwd: str, query: str) -> Optional[CliSessionInfo]:
+def find_by_prefix(
+    cwd: str, query: str, backend_name: str = "claude",
+) -> Optional[CliSessionInfo]:
     """Resolve a UUID or short prefix to a unique session in ``cwd``.
 
     ``None`` if there's no match or the prefix is ambiguous (matches
@@ -106,7 +115,7 @@ def find_by_prefix(cwd: str, query: str) -> Optional[CliSessionInfo]:
         return None
     # Pull a generous slice; we expect a handful of sessions per project,
     # and bailing at 200 keeps the linear scan cheap on shared machines.
-    sessions = list_sessions(cwd, limit=200)
+    sessions = list_sessions(cwd, limit=200, backend_name=backend_name)
     matches = [s for s in sessions if s.session_id.startswith(query)]
     if len(matches) != 1:
         return None

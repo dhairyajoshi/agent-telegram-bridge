@@ -107,6 +107,11 @@ npm install
 
 ### Backend prerequisites
 
+`claude-work` is the same backend logged in as a second account: it runs
+with `CLAUDE_CONFIG_DIR=~/.claude-work` (log in once with
+`CLAUDE_CONFIG_DIR=~/.claude-work claude`). `/resume` lists the transcripts
+of the active session's account.
+
 For the **claude** backend (default), you need the **Claude CLI** installed
 and authenticated on the same machine — `claude-agent-sdk` shells out to
 it. See the [Claude Agent SDK docs](https://docs.claude.com/en/api/agent-sdk/overview)
@@ -147,7 +152,7 @@ Optional (general):
 | Variable                    | Default                                  | What it is                                                          |
 | --------------------------- | ---------------------------------------- | ------------------------------------------------------------------- |
 | `AGENT_BRIDGE_CWD`          | `$HOME`                                  | Initial working directory for the first session                      |
-| `BRIDGE_BACKEND`            | `claude`                                 | Default backend: `claude`, `opencode`, or `codex`                   |
+| `BRIDGE_BACKEND`            | `claude`                                 | Default backend: `claude`, `claude-work`, `opencode`, or `codex`                   |
 | `AGENT_BRIDGE_STATE_FILE`   | `~/.agent-telegram-bridge/state.json`    | Where the bridge persists its session snapshot for restart recovery |
 | `AGENT_BRIDGE_BASH_TIMEOUT` | `120`                                    | Max seconds for manual `/bash` or `/run` commands                   |
 
@@ -225,7 +230,7 @@ bridge starting (cwd=..., model=..., allowed=[12345678])
 | `/start`        | Show active session (cwd / model / id)                                  |
 | `/sessions`     | List all sessions in this chat (alias: `/ls`). Active is marked `▶`     |
 | `/switch <id>`  | Switch the active session to the given short id (e.g. `/switch 2`)      |
-| `/new [backend]`| Create a new session and make it active. Backend is `claude`, `opencode`, or `codex`; defaults to `BRIDGE_BACKEND`. New sessions inherit the active session's cwd |
+| `/new [backend]`| Create a new session and make it active. Backend is `claude`, `claude-work`, `opencode`, or `codex`; defaults to `BRIDGE_BACKEND`. New sessions inherit the active session's cwd |
 | `/rm <id>`      | Remove a session and disconnect its client                              |
 | `/stop`         | Interrupt the running task                                              |
 | `/cd <path>`    | Change cwd of the active session (takes effect on next message)         |
