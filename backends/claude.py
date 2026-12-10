@@ -36,6 +36,8 @@ try:  # pragma: no cover - depends on SDK version
 except ImportError:  # pragma: no cover
     SystemMessage = None  # type: ignore
 
+from claude_sessions import CONFIG_DIRS
+
 from .base import (
     Backend,
     BackendSession,
@@ -69,6 +71,8 @@ class ClaudeBackendSession:
     # from message metadata so it always reflects the live transcript
     # the SDK is appending to on disk.
     resume_id: Optional[str] = None
+    # Extra env for the CLI subprocess; selects the account.
+    env: dict = field(default_factory=dict)
     client: Optional[ClaudeSDKClient] = field(default=None)
 
     async def _ensure_client(self) -> ClaudeSDKClient:
@@ -93,6 +97,7 @@ class ClaudeBackendSession:
             cwd=self.cwd,
             permission_mode="default",
             can_use_tool=can_use_tool,
+            env=self.env,
         )
         # ``resume`` re-hydrates the session transcript from
         # ~/.claude/projects/<encoded-cwd>/<uuid>.jsonl. If the file is
@@ -179,7 +184,14 @@ class ClaudeBackendSession:
 
 
 class ClaudeBackend:
-    name = "claude"
+    def __init__(self, name: str = "claude"):
+        self.name = name
+        # Personal stays untouched: setting CLAUDE_CONFIG_DIR, even to the
+        # default path, makes the CLI look up a different login.
+        self.env = (
+            {} if name == "claude"
+            else {"CLAUDE_CONFIG_DIR": CONFIG_DIRS[name]}
+        )
 
     def default_model(self) -> str:
         return os.environ.get("CLAUDE_BRIDGE_MODEL", "claude-opus-4-7")
@@ -190,5 +202,5 @@ class ClaudeBackend:
     ) -> BackendSession:
         return ClaudeBackendSession(
             cwd=cwd, model=model, _ask_permission=ask_permission,
-            resume_id=resume_id,
+            resume_id=resume_id, env=self.env,
         )

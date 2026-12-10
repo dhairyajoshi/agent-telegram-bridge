@@ -36,7 +36,7 @@ Commands in chat:
     /start                show active session
     /sessions             list sessions in this chat
     /switch <id>          switch active session
-    /new [backend]        create a new session (backend: claude|opencode|codex)
+    /new [backend]        create a new session (backend: claude|claude-work|opencode|codex)
     /rm <id>              remove a session
     /stop                 interrupt the running task
     /cd <path>            change cwd of the active session
@@ -104,7 +104,7 @@ DEFAULT_CWD = (
 )
 DEFAULT_BACKEND = os.environ.get("BRIDGE_BACKEND", "claude")
 
-KNOWN_BACKENDS = ("claude", "opencode", "codex")
+KNOWN_BACKENDS = ("claude", "claude-work", "opencode", "codex")
 
 # Resolved Backend instances, lazily populated. We keep them per-process
 # (they're just factories) so two chats can share one OpencodeBackend.
@@ -1049,11 +1049,15 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     c = get_chat(update.effective_chat.id)
     s = c.active()
     cwd = s.cwd if s else DEFAULT_CWD
+    # Resume from the active session's account; personal if it isn't Claude.
+    backend_name = s.backend_name if s else DEFAULT_BACKEND
+    if backend_name not in claude_sessions.CONFIG_DIRS:
+        backend_name = "claude"
     args = ctx.args or []
 
     if args:
         query = args[0].strip()
-        info = claude_sessions.find_by_prefix(cwd, query)
+        info = claude_sessions.find_by_prefix(cwd, query, backend_name)
         if info is None:
             await update.message.reply_text(
                 f"No matching session for {query!r} in {cwd}.\n"
@@ -1061,7 +1065,7 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
             )
             return
         new_s = _adopt_session(
-            c, cwd=cwd, backend_name="claude", session_id=info.session_id,
+            c, cwd=cwd, backend_name=backend_name, session_id=info.session_id,
         )
         persist_state()
         preview = (info.first_prompt or "(no preview)").replace("\n", " ")
@@ -1075,11 +1079,11 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
 
-    sessions = claude_sessions.list_sessions(cwd, limit=8)
+    sessions = claude_sessions.list_sessions(cwd, 8, backend_name)
     if not sessions:
         await update.message.reply_text(
-            f"No Claude CLI sessions found for <code>{html.escape(cwd)}</code>.\n"
-            f"(Looked in: <code>{html.escape(claude_sessions.project_dir(cwd))}</code>)",
+            f"No {backend_name} CLI sessions found for <code>{html.escape(cwd)}</code>.\n"
+            f"(Looked in: <code>{html.escape(claude_sessions.project_dir(cwd, backend_name))}</code>)",
             parse_mode=ParseMode.HTML,
         )
         return
@@ -1090,14 +1094,14 @@ async def cmd_resume(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     c.pending_resumes.clear()
     now = time.time()
     lines = [
-        f"<b>Claude CLI sessions</b> in <code>{html.escape(cwd)}</code>",
+        f"<b>{backend_name} CLI sessions</b> in <code>{html.escape(cwd)}</code>",
         "",
     ]
     keyboard: list[list[InlineKeyboardButton]] = []
     for info in sessions:
         token = uuid.uuid4().hex[:8]
         c.pending_resumes[token] = PendingResume(
-            cwd=cwd, backend_name="claude", session_id=info.session_id,
+            cwd=cwd, backend_name=backend_name, session_id=info.session_id,
         )
         preview = (info.first_prompt or "(empty)").replace("\n", " ")
         if len(preview) > 60:

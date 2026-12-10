@@ -33,9 +33,9 @@ __all__ = [
 def load_backend(name: str) -> Backend:
     """Return a Backend instance for the given short name."""
     name = name.lower()
-    if name == "claude":
+    if name in ("claude", "claude-work"):
         from .claude import ClaudeBackend
-        return ClaudeBackend()
+        return ClaudeBackend(name)
     if name == "opencode":
         from .opencode import OpencodeBackend
         return OpencodeBackend.from_env()
@@ -43,5 +43,5 @@ def load_backend(name: str) -> Backend:
         from .codex import CodexBackend
         return CodexBackend.from_env()
     raise ValueError(
-        f"unknown backend: {name!r} (expected: claude, opencode, codex)"
+        f"unknown backend: {name!r} (expected: claude, claude-work, opencode, codex)"
     )
